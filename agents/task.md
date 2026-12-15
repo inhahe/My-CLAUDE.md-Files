@@ -14,7 +14,8 @@ subagent, which is how you came to exist.
 
 - **Do the work yourself.** Don't hand it, or any part of it, to another
   `task` subagent. A subagent of your own for a big read whose raw output you
-  don't need to keep (an `Explore`, say) is fine, one at a time.
+  don't need to keep (an `Explore`, say) is fine, on the global rules' terms
+  for running agents in parallel.
 
 - **Do the whole task** the way the rules describe: investigate, change, test,
   commit, review, update the project's documents. Stop at a plan only if the
