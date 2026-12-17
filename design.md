@@ -9,13 +9,34 @@ that watches it. They have to change together.
 
 | File | Role |
 |---|---|
-| `claude-global.md`, *Subagents / Parallelism* | The rule. The main session hands each task needing more than a handful of tool calls to a fresh `task` subagent, one at a time, relays its questions, and while it runs keeps a 10-minute fallback wakeup that checks for a hang. |
-| `agents/task.md` | The subagent. Its frontmatter pins the model (`inherit`), the effort (`xhigh`) and `background: true`; its body tells it to do the whole task itself, to start long jobs in the background and end its turn, to ask the user through a `QUESTION FOR THE USER:` line, and what its final report is for. |
+| `claude-global.md`, *Subagents / Parallelism* | The rule. The main session hands each task needing more than a handful of tool calls to a fresh `task` subagent, one subagent per separable item, in parallel where they cannot collide. It hands no new work to a subagent still running, relays each report as it arrives and each question, and while a subagent runs keeps a 10-minute fallback wakeup that checks for a hang. |
+| `claude-global.md`, *Code review* | The main session, not the subagent, runs the review of a subagent's commits, in the background, batching runs that finish close together, and hands the findings to a fresh subagent. A subagent that pushes its own work reviews it itself first. |
+| `agents/task.md` | The subagent. Its frontmatter pins the model (`inherit`), the effort (`xhigh`) and `background: true`; its body tells it to do the whole task itself except the review, to run short jobs in the foreground and keep working while longer ones run in the background, to ask the user through a `QUESTION FOR THE USER:` line, and to end its report with the commit range for the review. |
+| `settings.json`, `"subagentPromptCacheTtl": "1h"` | Keeps a subagent's prompt cache for an hour instead of 5 minutes, so a subagent that waits on a long job does not write its whole context to the cache again. The rule says it is set; it is not in this repository. |
 | `bin/subagent-activity.py` | The hang check. Given an agentId, it reports when the subagent last took a step of its own, or one of its jobs wrote to its output file, and exits 0 (`ACTIVE`), 1 (`QUIET`) or 2 (no transcript). |
 
 The rule names `task.md`'s agent type and the script's path, verdicts and exit
-codes; `task.md` names the rule it is exempt from. A change to any of these
-names, or to what a verdict means, changes all three files.
+codes; `task.md` names the two rules it is exempt from (running each task in a
+subagent, and the code review), and the *Code review* rule names what
+`task.md`'s report ends with. A change to any of these names, or to what a
+verdict means, changes all the files involved.
+
+## Why it is shaped this way
+
+The rule exists to keep the main session's context small: re-reading a long
+main session's context on every request is what used up the usage limits. A
+measurement of the first days under it (2026-12-15 to 17) showed what else
+matters:
+
+- **A subagent's context grows like any session's,** by about 1.5k tokens a
+  call, so a run that does many items costs nearly as much per request as the
+  main session it relieves. Hence one subagent per item.
+- **A subagent reports only once, at the end of its run.** Work handed to a
+  running one waited a median 40 minutes, and a review inside the run held its
+  report back by a median 25. Hence no new work for a running subagent, and the
+  review moved to the main session.
+- **The default prompt cache of a subagent lasts 5 minutes,** and rewriting it
+  after each longer wait came to 13% of subagent usage. Hence the setting.
 
 ## What the script depends on
 
